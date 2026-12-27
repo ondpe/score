@@ -14,6 +14,12 @@ import {
   saveActiveGame,
   saveLastPlayerNames,
 } from './game/storage';
+import {
+  applyTheme,
+  loadThemeMode,
+  saveThemeMode,
+  type ThemeMode,
+} from './game/theme';
 import type { GameConfig, GameState } from './game/types';
 
 export default function App() {
@@ -21,6 +27,21 @@ export default function App() {
   const [lastPlayerNames, setLastPlayerNames] = useState<string[]>(() =>
     loadLastPlayerNames()
   );
+  const [theme, setTheme] = useState<ThemeMode>(() => loadThemeMode());
+
+  useEffect(() => {
+    applyTheme(theme);
+    saveThemeMode(theme);
+  }, [theme]);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => {
+      if (theme === 'system') applyTheme('system');
+    };
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, [theme]);
 
   useEffect(() => {
     saveActiveGame(game);
@@ -74,6 +95,8 @@ export default function App() {
     return (
       <SetupScreen
         initialPlayerNames={lastPlayerNames}
+        theme={theme}
+        onChangeTheme={setTheme}
         onStartGame={handleStartGame}
       />
     );
@@ -82,6 +105,8 @@ export default function App() {
   return (
     <GameScreen
       game={game}
+      theme={theme}
+      onChangeTheme={setTheme}
       onSaveRound={handleSaveRound}
       onUndoLastRound={handleUndoLastRound}
       onRenamePlayers={handleRenamePlayers}

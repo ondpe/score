@@ -1,14 +1,20 @@
 import { useState } from 'react';
 import {
-  ArrowDownRight,
-  ArrowUpRight,
+  ArrowDown,
+  ArrowUp,
   Minus,
+  Monitor,
+  Moon,
   Play,
   Plus,
-  Trophy,
+  Sun,
   TrendingDown,
   TrendingUp,
+  Trophy,
+  Users,
+  XCircle,
 } from 'lucide-react';
+import type { ThemeMode } from '../game/theme';
 import {
   DEFAULT_CONFIG,
   PLAYER_COLORS,
@@ -20,11 +26,15 @@ import {
 
 interface SetupScreenProps {
   initialPlayerNames: string[];
+  theme: ThemeMode;
+  onChangeTheme: (mode: ThemeMode) => void;
   onStartGame: (playerNames: string[], config: GameConfig) => void;
 }
 
 export function SetupScreen({
   initialPlayerNames,
+  theme,
+  onChangeTheme,
   onStartGame,
 }: SetupScreenProps) {
   const [playerNames, setPlayerNames] = useState<string[]>(
@@ -48,6 +58,15 @@ export function SetupScreen({
 
   const playerCount = playerNames.length;
 
+  const cycleTheme = () => {
+    const order: ThemeMode[] = ['system', 'light', 'dark'];
+    const next = order[(order.indexOf(theme) + 1) % order.length];
+    onChangeTheme(next);
+  };
+
+  const ThemeIcon =
+    theme === 'dark' ? Moon : theme === 'light' ? Sun : Monitor;
+
   const updatePlayerCount = (nextCount: number) => {
     const clamped = Math.max(2, Math.min(12, nextCount));
     setPlayerNames((prev) => {
@@ -65,7 +84,6 @@ export function SetupScreen({
   const handleDirectionChange = (nextDir: CountingDirection) => {
     if (nextDir === direction) return;
     setDirection(nextDir);
-    // Swap start/target automatically if they follow the opposite direction
     const s = Number(startScore);
     const t = Number(targetScore);
     if (Number.isFinite(s) && Number.isFinite(t)) {
@@ -79,14 +97,11 @@ export function SetupScreen({
   const handleStart = () => {
     const parsedStart = Number(startScore);
     const parsedTarget = Number(targetScore);
-    const safeStart = Number.isFinite(parsedStart) ? parsedStart : 0;
-    const safeTarget = Number.isFinite(parsedTarget) ? parsedTarget : 100;
-
     onStartGame(playerNames, {
       direction,
       scorePreference,
-      startScore: safeStart,
-      targetScore: safeTarget,
+      startScore: Number.isFinite(parsedStart) ? parsedStart : 0,
+      targetScore: Number.isFinite(parsedTarget) ? parsedTarget : 100,
       targetOutcome,
     });
   };
@@ -94,21 +109,31 @@ export function SetupScreen({
   return (
     <div className="app-shell">
       <header className="top-header">
-        <div className="brand-title">
-          <div className="brand-badge">
-            <Trophy size={18} />
-          </div>
-          <div>
-            <h1>Nová hra</h1>
-            <div className="brand-subtitle">score.ondpe.cz</div>
-          </div>
+        <div className="header-title-group">
+          <h1>Score</h1>
         </div>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Přepnout vzhled"
+          title={
+            theme === 'system'
+              ? 'Podle zařízení'
+              : theme === 'dark'
+              ? 'Tmavý režim'
+              : 'Světlý režim'
+          }
+          onClick={cycleTheme}
+        >
+          <ThemeIcon size={18} />
+        </button>
       </header>
 
       {/* Players */}
       <section className="card">
         <div className="stepper-row">
-          <span className="section-label" style={{ marginBottom: 0 }}>
+          <span className="rule-label">
+            <Users size={16} />
             Hráči
           </span>
           <div className="stepper-controls">
@@ -119,7 +144,7 @@ export function SetupScreen({
               disabled={playerCount <= 2}
               onClick={() => updatePlayerCount(playerCount - 1)}
             >
-              <Minus size={18} />
+              <Minus size={16} />
             </button>
             <span className="stepper-value">{playerCount}</span>
             <button
@@ -129,7 +154,7 @@ export function SetupScreen({
               disabled={playerCount >= 12}
               onClick={() => updatePlayerCount(playerCount + 1)}
             >
-              <Plus size={18} />
+              <Plus size={16} />
             </button>
           </div>
         </div>
@@ -160,110 +185,113 @@ export function SetupScreen({
         </div>
       </section>
 
-      {/* Counting Direction & Range */}
+      {/* Rules */}
       <section className="card">
-        <div className="section-label">Počítání &amp; rozsah</div>
-        <div className="segmented" style={{ marginBottom: 12 }}>
-          <button
-            type="button"
-            className={`segmented-btn ${direction === 'asc' ? 'active' : ''}`}
-            onClick={() => handleDirectionChange('asc')}
-          >
-            <ArrowUpRight size={16} />
-            Vzestupně
-          </button>
-          <button
-            type="button"
-            className={`segmented-btn ${direction === 'desc' ? 'active' : ''}`}
-            onClick={() => handleDirectionChange('desc')}
-          >
-            <ArrowDownRight size={16} />
-            Sestupně
-          </button>
-        </div>
-
-        <div className="range-grid">
-          <div className="field-box">
-            <label htmlFor="start-score">Od</label>
-            <input
-              id="start-score"
-              type="number"
-              inputMode="numeric"
-              value={startScore}
-              onChange={(e) => setStartScore(e.target.value)}
-            />
+        <div className="rules-stack">
+          <div className="rule-row">
+            <span className="rule-label">Směr</span>
+            <div className="segmented">
+              <button
+                type="button"
+                className={`segmented-btn ${direction === 'asc' ? 'active' : ''}`}
+                aria-label="Vzestupně"
+                onClick={() => handleDirectionChange('asc')}
+              >
+                <ArrowUp size={16} />
+              </button>
+              <button
+                type="button"
+                className={`segmented-btn ${direction === 'desc' ? 'active' : ''}`}
+                aria-label="Sestupně"
+                onClick={() => handleDirectionChange('desc')}
+              >
+                <ArrowDown size={16} />
+              </button>
+            </div>
           </div>
-          <div className="field-box">
-            <label htmlFor="target-score">Do (cíl)</label>
-            <input
-              id="target-score"
-              type="number"
-              inputMode="numeric"
-              value={targetScore}
-              onChange={(e) => setTargetScore(e.target.value)}
-            />
+
+          <div className="range-grid" style={{ marginTop: 0 }}>
+            <div className="field-box">
+              <label htmlFor="start-score">Od</label>
+              <input
+                id="start-score"
+                type="number"
+                inputMode="numeric"
+                value={startScore}
+                onChange={(e) => setStartScore(e.target.value)}
+              />
+            </div>
+            <div className="field-box">
+              <label htmlFor="target-score">Do</label>
+              <input
+                id="target-score"
+                type="number"
+                inputMode="numeric"
+                value={targetScore}
+                onChange={(e) => setTargetScore(e.target.value)}
+              />
+            </div>
           </div>
-        </div>
-      </section>
 
-      {/* Score Preference & End Condition */}
-      <section className="card">
-        <div className="section-label">Hodnocení skóre</div>
-        <div className="segmented" style={{ marginBottom: 14 }}>
-          <button
-            type="button"
-            className={`segmented-btn ${
-              scorePreference === 'higher_better' ? 'active' : ''
-            }`}
-            onClick={() => setScorePreference('higher_better')}
-          >
-            <TrendingUp size={16} />
-            Víc = lépe
-          </button>
-          <button
-            type="button"
-            className={`segmented-btn ${
-              scorePreference === 'lower_better' ? 'active' : ''
-            }`}
-            onClick={() => setScorePreference('lower_better')}
-          >
-            <TrendingDown size={16} />
-            Víc = hůře
-          </button>
-        </div>
+          <div className="rule-row">
+            <span className="rule-label">Lépe</span>
+            <div className="segmented">
+              <button
+                type="button"
+                className={`segmented-btn ${
+                  scorePreference === 'higher_better' ? 'active' : ''
+                }`}
+                aria-label="Víc je lépe"
+                onClick={() => setScorePreference('higher_better')}
+              >
+                <TrendingUp size={16} />
+              </button>
+              <button
+                type="button"
+                className={`segmented-btn ${
+                  scorePreference === 'lower_better' ? 'active' : ''
+                }`}
+                aria-label="Míň je lépe"
+                onClick={() => setScorePreference('lower_better')}
+              >
+                <TrendingDown size={16} />
+              </button>
+            </div>
+          </div>
 
-        <div className="section-label">Konec hry (první přes cíl)</div>
-        <div className="segmented">
-          <button
-            type="button"
-            className={`segmented-btn ${
-              targetOutcome === 'first_over_wins' ? 'active' : ''
-            }`}
-            onClick={() => setTargetOutcome('first_over_wins')}
-          >
-            První přes vyhrál
-          </button>
-          <button
-            type="button"
-            className={`segmented-btn ${
-              targetOutcome === 'first_over_loses' ? 'active' : ''
-            }`}
-            onClick={() => setTargetOutcome('first_over_loses')}
-          >
-            První přes prohrál
-          </button>
-        </div>
-        <div className="helper-note">
-          Pokud přesáhne cílovou hranici ({targetScore || '100'}) ve stejném
-          kole více hráčů, hra končí remízou.
+          <div className="rule-row">
+            <span className="rule-label">První přes</span>
+            <div className="segmented">
+              <button
+                type="button"
+                className={`segmented-btn ${
+                  targetOutcome === 'first_over_wins' ? 'active' : ''
+                }`}
+                aria-label="První přes vyhrál"
+                onClick={() => setTargetOutcome('first_over_wins')}
+              >
+                <Trophy size={16} />
+              </button>
+              <button
+                type="button"
+                className={`segmented-btn ${
+                  targetOutcome === 'first_over_loses' ? 'active' : ''
+                }`}
+                aria-label="První přes prohrál"
+                onClick={() => setTargetOutcome('first_over_loses')}
+              >
+                <XCircle size={16} />
+              </button>
+            </div>
+          </div>
         </div>
       </section>
 
       <div className="bottom-bar">
         <div className="bottom-bar-inner">
           <button type="button" className="btn-primary" onClick={handleStart}>
-            <Play size={18} fill="currentColor" />
-            Spustit hru
+            <Play size={17} fill="currentColor" />
+            Start
           </button>
         </div>
       </div>

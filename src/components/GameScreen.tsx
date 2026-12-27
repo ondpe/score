@@ -4,10 +4,15 @@ import {
   Flag,
   History,
   Menu,
+  Monitor,
+  Moon,
   Pencil,
   Plus,
   RotateCcw,
   Scale,
+  Sun,
+  TrendingDown,
+  TrendingUp,
   Trophy,
   Undo2,
   X,
@@ -18,10 +23,13 @@ import {
   getProgressRatio,
   sortPlayersByRank,
 } from '../game/logic';
+import type { ThemeMode } from '../game/theme';
 import type { GameState } from '../game/types';
 
 interface GameScreenProps {
   game: GameState;
+  theme: ThemeMode;
+  onChangeTheme: (mode: ThemeMode) => void;
   onSaveRound: (deltas: Record<string, number>) => void;
   onUndoLastRound: () => void;
   onRenamePlayers: (namesById: Record<string, string>) => void;
@@ -34,6 +42,8 @@ type ActiveModal = null | 'menu' | 'rename' | 'history' | 'confirm_end';
 
 export function GameScreen({
   game,
+  theme,
+  onChangeTheme,
   onSaveRound,
   onUndoLastRound,
   onRenamePlayers,
@@ -115,32 +125,25 @@ export function GameScreen({
     if (reason === 'multiple_crossed') {
       const names = crossedPlayerIds.map(getPlayerName).join(', ');
       return (
-        <div className="result-banner tie">
-          <div className="result-badge">
-            <Scale size={14} /> Vyhodnocení hry
+        <div className="result-banner">
+          <div className="result-icon">
+            <Scale size={20} />
           </div>
-          <h2 className="result-title">Remíza!</h2>
-          <p className="result-desc">
-            Více hráčů přesáhlo cíl ({game.config.targetScore}) ve stejném kole:{' '}
-            <strong>{names}</strong>
-          </p>
+          <h2 className="result-title">Remíza</h2>
+          <p className="result-desc">{names}</p>
         </div>
       );
     }
 
     if (isTie) {
       const winnersText = winnerIds.map(getPlayerName).join(', ');
-      const loserText = loserIds.map(getPlayerName).join(', ');
       return (
-        <div className="result-banner tie">
-          <div className="result-badge">
-            <Scale size={14} /> Vyhodnocení hry
+        <div className="result-banner">
+          <div className="result-icon">
+            <Scale size={20} />
           </div>
-          <h2 className="result-title">Remíza!</h2>
-          <p className="result-desc">
-            Shodné nejlepší skóre: <strong>{winnersText}</strong>
-            {loserText ? ` (${loserText} přesáhl/a limit)` : ''}
-          </p>
+          <h2 className="result-title">Remíza</h2>
+          <p className="result-desc">{winnersText}</p>
         </div>
       );
     }
@@ -148,23 +151,17 @@ export function GameScreen({
     const winnerName = winnerIds.map(getPlayerName).join(', ');
     const loserName = loserIds.map(getPlayerName).join(', ');
 
-    let desc = '';
+    let desc = `${game.rounds.length} kol`;
     if (reason === 'single_crossed_wins') {
-      desc = `První přes cíl (${game.config.targetScore})`;
+      desc = `Cíl ${game.config.targetScore}`;
     } else if (reason === 'single_crossed_loses') {
-      desc = `${loserName} přesáhl/a limit (${game.config.targetScore}) a prohrál/a`;
-    } else {
-      desc = `Ukončeno po ${game.rounds.length}. kole (${
-        game.config.scorePreference === 'higher_better'
-          ? 'víc = lépe'
-          : 'víc = hůře'
-      })`;
+      desc = `${loserName} přes ${game.config.targetScore}`;
     }
 
     return (
       <div className="result-banner">
-        <div className="result-badge">
-          <Trophy size={14} /> Vítěz hry
+        <div className="result-icon">
+          <Trophy size={20} />
         </div>
         <h2 className="result-title">{winnerName}</h2>
         <p className="result-desc">{desc}</p>
@@ -175,23 +172,18 @@ export function GameScreen({
   return (
     <div className="app-shell">
       <header className="top-header">
-        <div className="brand-title">
-          <div className="brand-badge">
-            <Trophy size={18} />
-          </div>
-          <div>
-            <h1>
-              {game.status === 'finished'
-                ? 'Vyhodnocení'
-                : `Kolo ${nextRoundNumber}`}
-            </h1>
-            <div className="brand-subtitle">
-              {game.config.startScore} → {game.config.targetScore} •{' '}
-              {game.config.scorePreference === 'higher_better'
-                ? 'Víc lépe'
-                : 'Víc hůře'}
-            </div>
-          </div>
+        <div className="header-title-group">
+          <h1>
+            {game.status === 'finished' ? 'Výsledky' : `#${nextRoundNumber}`}
+          </h1>
+          <span className="header-meta">
+            {game.config.startScore}→{game.config.targetScore}
+            {game.config.scorePreference === 'higher_better' ? (
+              <TrendingUp size={14} aria-label="Víc lépe" />
+            ) : (
+              <TrendingDown size={14} aria-label="Míň lépe" />
+            )}
+          </span>
         </div>
         <button
           type="button"
@@ -207,18 +199,13 @@ export function GameScreen({
         <div>
           {renderResultBanner()}
 
-          {/* Final Standings */}
           <section className="card">
-            <div className="section-label">
-              <span>Konečné pořadí</span>
-              <span>Kol: {game.rounds.length}</span>
-            </div>
             {rankedPlayers.map((player, index) => {
               const score = totals[player.id] ?? game.config.startScore;
               return (
                 <div className="leaderboard-row" key={player.id}>
                   <div className="player-identity">
-                    <span className={`rank-pill ${index === 0 ? 'first' : ''}`}>
+                    <span className={`rank-num ${index === 0 ? 'first' : ''}`}>
                       {index + 1}
                     </span>
                     <span
@@ -227,25 +214,19 @@ export function GameScreen({
                     />
                     <span className="player-name">{player.name}</span>
                   </div>
-                  <div className="score-summary">
-                    <span className="score-total">{score}</span>
-                  </div>
+                  <span className="score-total">{score}</span>
                 </div>
               );
             })}
           </section>
 
-          {/* Round History */}
           {game.rounds.length > 0 && (
             <section className="card">
-              <div className="section-label">
-                <span>Historie kol</span>
-              </div>
               <div className="history-scroll">
                 <table className="history-table">
                   <thead>
                     <tr>
-                      <th>Kolo</th>
+                      <th>#</th>
                       {game.players.map((p) => (
                         <th key={p.id}>{p.name}</th>
                       ))}
@@ -254,7 +235,7 @@ export function GameScreen({
                   <tbody>
                     {[...game.rounds].reverse().map((round) => (
                       <tr key={round.roundNumber}>
-                        <td>#{round.roundNumber}</td>
+                        <td>{round.roundNumber}</td>
                         {game.players.map((p) => {
                           const d = round.deltas[p.id] ?? 0;
                           const total = round.totalsAfter[p.id] ?? 0;
@@ -282,11 +263,7 @@ export function GameScreen({
       ) : (
         <div>
           {/* Top: Compact Current Standings */}
-          <section className="card standings-compact">
-            <div className="section-label">
-              <span>Aktuální stav</span>
-              <span>Cíl {game.config.targetScore}</span>
-            </div>
+          <section className="card">
             <div className="standings-list">
               {rankedPlayers.map((player, index) => {
                 const score = totals[player.id] ?? game.config.startScore;
@@ -300,9 +277,7 @@ export function GameScreen({
                     <div className="standing-row">
                       <div className="player-identity">
                         <span
-                          className={`rank-pill rank-pill-sm ${
-                            index === 0 ? 'first' : ''
-                          }`}
+                          className={`rank-num ${index === 0 ? 'first' : ''}`}
                         >
                           {index + 1}
                         </span>
@@ -322,12 +297,10 @@ export function GameScreen({
                             {formatDelta(lastDelta)}
                           </span>
                         )}
-                        <span className="score-total score-total-sm">
-                          {score}
-                        </span>
+                        <span className="score-total">{score}</span>
                       </div>
                     </div>
-                    <div className="progress-track progress-track-thin">
+                    <div className="progress-track">
                       <div
                         className="progress-fill"
                         style={{
@@ -343,10 +316,6 @@ export function GameScreen({
           </section>
 
           {/* Middle: Round Input */}
-          <div className="section-label" style={{ paddingLeft: 4 }}>
-            <span>Body za kolo #{nextRoundNumber}</span>
-          </div>
-
           {game.players.map((player) => {
             const currentScore = totals[player.id] ?? game.config.startScore;
             const delta = deltas[player.id] ?? 0;
@@ -456,16 +425,17 @@ export function GameScreen({
               <button
                 type="button"
                 className="btn-secondary"
+                aria-label="Nová hra"
                 onClick={onNewGame}
               >
-                Nová hra
+                <Plus size={18} />
               </button>
               <button
                 type="button"
                 className="btn-primary"
                 onClick={onRematch}
               >
-                <RotateCcw size={18} />
+                <RotateCcw size={17} />
                 Odveta
               </button>
             </>
@@ -485,7 +455,7 @@ export function GameScreen({
             {modal === 'menu' && (
               <>
                 <div className="modal-header">
-                  <h2>Menu hry</h2>
+                  <h2>Menu</h2>
                   <button
                     type="button"
                     className="icon-btn icon-btn-sm"
@@ -495,14 +465,51 @@ export function GameScreen({
                     <X size={18} />
                   </button>
                 </div>
+
+                <div className="theme-row">
+                  <span className="rule-label">Vzhled</span>
+                  <div className="segmented segmented-3">
+                    <button
+                      type="button"
+                      className={`segmented-btn ${
+                        theme === 'system' ? 'active' : ''
+                      }`}
+                      aria-label="Podle zařízení"
+                      onClick={() => onChangeTheme('system')}
+                    >
+                      <Monitor size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className={`segmented-btn ${
+                        theme === 'light' ? 'active' : ''
+                      }`}
+                      aria-label="Světlý režim"
+                      onClick={() => onChangeTheme('light')}
+                    >
+                      <Sun size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className={`segmented-btn ${
+                        theme === 'dark' ? 'active' : ''
+                      }`}
+                      aria-label="Tmavý režim"
+                      onClick={() => onChangeTheme('dark')}
+                    >
+                      <Moon size={15} />
+                    </button>
+                  </div>
+                </div>
+
                 <div className="menu-list">
                   <button
                     type="button"
                     className="menu-item"
                     onClick={openRenameModal}
                   >
-                    <Pencil size={18} />
-                    Upravit jména hráčů
+                    <Pencil size={17} />
+                    Upravit jména
                   </button>
                   {game.rounds.length > 0 && (
                     <button
@@ -510,8 +517,8 @@ export function GameScreen({
                       className="menu-item"
                       onClick={() => setModal('history')}
                     >
-                      <History size={18} />
-                      Historie kol ({game.rounds.length})
+                      <History size={17} />
+                      Historie ({game.rounds.length})
                     </button>
                   )}
                   {game.status === 'playing' && (
@@ -520,8 +527,8 @@ export function GameScreen({
                       className="menu-item danger"
                       onClick={() => setModal('confirm_end')}
                     >
-                      <Flag size={18} />
-                      Ukončit hru a vyhodnotit
+                      <Flag size={17} />
+                      Ukončit hru
                     </button>
                   )}
                   <button
@@ -532,7 +539,7 @@ export function GameScreen({
                       onNewGame();
                     }}
                   >
-                    <Plus size={18} />
+                    <Plus size={17} />
                     Nová hra
                   </button>
                 </div>
@@ -578,16 +585,18 @@ export function GameScreen({
                   <button
                     type="button"
                     className="btn-secondary"
+                    aria-label="Zrušit"
                     onClick={() => setModal(null)}
                   >
-                    Zrušit
+                    <X size={18} />
                   </button>
                   <button
                     type="button"
                     className="btn-primary"
                     onClick={handleSaveNames}
                   >
-                    Uložit jména
+                    <Check size={18} />
+                    Uložit
                   </button>
                 </div>
               </>
@@ -596,7 +605,7 @@ export function GameScreen({
             {modal === 'history' && (
               <>
                 <div className="modal-header">
-                  <h2>Historie kol</h2>
+                  <h2>Historie</h2>
                   <button
                     type="button"
                     className="icon-btn icon-btn-sm"
@@ -606,11 +615,14 @@ export function GameScreen({
                     <X size={18} />
                   </button>
                 </div>
-                <div className="history-scroll" style={{ maxHeight: '45dvh', marginBottom: 14 }}>
+                <div
+                  className="history-scroll"
+                  style={{ maxHeight: '45dvh', marginBottom: 14 }}
+                >
                   <table className="history-table">
                     <thead>
                       <tr>
-                        <th>Kolo</th>
+                        <th>#</th>
                         {game.players.map((p) => (
                           <th key={p.id}>{p.name}</th>
                         ))}
@@ -619,7 +631,7 @@ export function GameScreen({
                     <tbody>
                       {[...game.rounds].reverse().map((round) => (
                         <tr key={round.roundNumber}>
-                          <td>#{round.roundNumber}</td>
+                          <td>{round.roundNumber}</td>
                           {game.players.map((p) => {
                             const d = round.deltas[p.id] ?? 0;
                             const total = round.totalsAfter[p.id] ?? 0;
@@ -652,7 +664,7 @@ export function GameScreen({
                     }}
                   >
                     <Undo2 size={16} />
-                    Vrátit poslední kolo (#{game.rounds.length})
+                    Zpět #{game.rounds.length}
                   </button>
                 )}
               </>
@@ -672,23 +684,24 @@ export function GameScreen({
                   </button>
                 </div>
                 <p className="modal-text">
-                  Opravdu chceš ukončit rozehranou hru a zobrazit celkové
-                  vyhodnocení podle aktuálního skóre?
+                  Hra se ukončí a zobrazí se vyhodnocení podle aktuálního skóre.
                 </p>
                 <div className="modal-actions">
                   <button
                     type="button"
                     className="btn-secondary"
+                    aria-label="Zrušit"
                     onClick={() => setModal(null)}
                   >
-                    Pokračovat
+                    <X size={18} />
                   </button>
                   <button
                     type="button"
                     className="btn-danger"
                     onClick={handleConfirmEnd}
                   >
-                    Ukončit a vyhodnotit
+                    <Flag size={16} />
+                    Ukončit
                   </button>
                 </div>
               </>
