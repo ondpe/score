@@ -1,12 +1,16 @@
 import { useState } from 'react';
 import {
   Check,
+  Flag,
   History,
-  PlusCircle,
+  Menu,
+  Pencil,
+  Plus,
   RotateCcw,
   Scale,
   Trophy,
   Undo2,
+  X,
 } from 'lucide-react';
 import {
   formatDelta,
@@ -20,31 +24,36 @@ interface GameScreenProps {
   game: GameState;
   onSaveRound: (deltas: Record<string, number>) => void;
   onUndoLastRound: () => void;
+  onRenamePlayers: (namesById: Record<string, string>) => void;
+  onFinishGame: () => void;
   onRematch: () => void;
   onNewGame: () => void;
 }
 
-type ActiveTab = 'round' | 'results';
+type ActiveModal = null | 'menu' | 'rename' | 'history' | 'confirm_end';
 
 export function GameScreen({
   game,
   onSaveRound,
   onUndoLastRound,
+  onRenamePlayers,
+  onFinishGame,
   onRematch,
   onNewGame,
 }: GameScreenProps) {
-  const [tab, setTab] = useState<ActiveTab>(
-    game.status === 'finished' ? 'results' : 'round'
-  );
   const [deltas, setDeltas] = useState<Record<string, number>>(() => {
     const init: Record<string, number> = {};
     for (const p of game.players) init[p.id] = 0;
     return init;
   });
+  const [modal, setModal] = useState<ActiveModal>(null);
+  const [draftNames, setDraftNames] = useState<Record<string, string>>({});
 
   const totals = getCurrentTotals(game);
   const rankedPlayers = sortPlayersByRank(game.players, totals, game.config);
   const nextRoundNumber = game.rounds.length + 1;
+  const lastRound =
+    game.rounds.length > 0 ? game.rounds[game.rounds.length - 1] : null;
 
   const adjustDelta = (playerId: string, amount: number) => {
     setDeltas((prev) => ({
@@ -76,7 +85,23 @@ export function GameScreen({
     const reset: Record<string, number> = {};
     for (const p of game.players) reset[p.id] = 0;
     setDeltas(reset);
-    setTab('results');
+  };
+
+  const openRenameModal = () => {
+    const names: Record<string, string> = {};
+    for (const p of game.players) names[p.id] = p.name;
+    setDraftNames(names);
+    setModal('rename');
+  };
+
+  const handleSaveNames = () => {
+    onRenamePlayers(draftNames);
+    setModal(null);
+  };
+
+  const handleConfirmEnd = () => {
+    onFinishGame();
+    setModal(null);
   };
 
   const getPlayerName = (id: string) =>
@@ -92,7 +117,7 @@ export function GameScreen({
       return (
         <div className="result-banner tie">
           <div className="result-badge">
-            <Scale size={14} /> Konec hry
+            <Scale size={14} /> Vyhodnocení hry
           </div>
           <h2 className="result-title">Remíza!</h2>
           <p className="result-desc">
@@ -109,7 +134,7 @@ export function GameScreen({
       return (
         <div className="result-banner tie">
           <div className="result-badge">
-            <Scale size={14} /> Konec hry
+            <Scale size={14} /> Vyhodnocení hry
           </div>
           <h2 className="result-title">Remíza!</h2>
           <p className="result-desc">
@@ -123,17 +148,26 @@ export function GameScreen({
     const winnerName = winnerIds.map(getPlayerName).join(', ');
     const loserName = loserIds.map(getPlayerName).join(', ');
 
+    let desc = '';
+    if (reason === 'single_crossed_wins') {
+      desc = `První přes cíl (${game.config.targetScore})`;
+    } else if (reason === 'single_crossed_loses') {
+      desc = `${loserName} přesáhl/a limit (${game.config.targetScore}) a prohrál/a`;
+    } else {
+      desc = `Ukončeno po ${game.rounds.length}. kole (${
+        game.config.scorePreference === 'higher_better'
+          ? 'víc = lépe'
+          : 'víc = hůře'
+      })`;
+    }
+
     return (
       <div className="result-banner">
         <div className="result-badge">
           <Trophy size={14} /> Vítěz hry
         </div>
         <h2 className="result-title">{winnerName}</h2>
-        <p className="result-desc">
-          {reason === 'single_crossed_wins'
-            ? `První přes cíl (${game.config.targetScore})`
-            : `${loserName} přesáhl/a limit (${game.config.targetScore}) a prohrál/a`}
-        </p>
+        <p className="result-desc">{desc}</p>
       </div>
     );
   };
@@ -148,7 +182,7 @@ export function GameScreen({
           <div>
             <h1>
               {game.status === 'finished'
-                ? 'Konec hry'
+                ? 'Vyhodnocení'
                 : `Kolo ${nextRoundNumber}`}
             </h1>
             <div className="brand-subtitle">
@@ -159,51 +193,164 @@ export function GameScreen({
             </div>
           </div>
         </div>
-        <button type="button" className="btn-ghost" onClick={onNewGame}>
-          Nová hra
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Menu"
+          onClick={() => setModal('menu')}
+        >
+          <Menu size={20} />
         </button>
       </header>
 
-      <div className="rules-pill">
-        <span className="pill-tag">
-          {game.config.direction === 'asc' ? 'Vzestupně' : 'Sestupně'}
-        </span>
-        <span className="pill-tag">
-          {game.config.targetOutcome === 'first_over_wins'
-            ? 'První přes vyhrál'
-            : 'První přes prohrál'}
-        </span>
-        <span className="pill-tag">Odehráno kol: {game.rounds.length}</span>
-      </div>
-
-      {/* Mode Tabs */}
-      <div className="segmented" style={{ marginBottom: 14 }}>
-        <button
-          type="button"
-          className={`segmented-btn ${tab === 'round' ? 'active' : ''}`}
-          disabled={game.status === 'finished'}
-          onClick={() => setTab('round')}
-        >
-          <PlusCircle size={16} />
-          Zadat kolo #{nextRoundNumber}
-        </button>
-        <button
-          type="button"
-          className={`segmented-btn ${tab === 'results' ? 'active' : ''}`}
-          onClick={() => setTab('results')}
-        >
-          <History size={16} />
-          Výsledky ({game.rounds.length})
-        </button>
-      </div>
-
-      {tab === 'round' && game.status === 'playing' ? (
+      {game.status === 'finished' ? (
         <div>
+          {renderResultBanner()}
+
+          {/* Final Standings */}
+          <section className="card">
+            <div className="section-label">
+              <span>Konečné pořadí</span>
+              <span>Kol: {game.rounds.length}</span>
+            </div>
+            {rankedPlayers.map((player, index) => {
+              const score = totals[player.id] ?? game.config.startScore;
+              return (
+                <div className="leaderboard-row" key={player.id}>
+                  <div className="player-identity">
+                    <span className={`rank-pill ${index === 0 ? 'first' : ''}`}>
+                      {index + 1}
+                    </span>
+                    <span
+                      className="player-dot"
+                      style={{ backgroundColor: player.color }}
+                    />
+                    <span className="player-name">{player.name}</span>
+                  </div>
+                  <div className="score-summary">
+                    <span className="score-total">{score}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+
+          {/* Round History */}
+          {game.rounds.length > 0 && (
+            <section className="card">
+              <div className="section-label">
+                <span>Historie kol</span>
+              </div>
+              <div className="history-scroll">
+                <table className="history-table">
+                  <thead>
+                    <tr>
+                      <th>Kolo</th>
+                      {game.players.map((p) => (
+                        <th key={p.id}>{p.name}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...game.rounds].reverse().map((round) => (
+                      <tr key={round.roundNumber}>
+                        <td>#{round.roundNumber}</td>
+                        {game.players.map((p) => {
+                          const d = round.deltas[p.id] ?? 0;
+                          const total = round.totalsAfter[p.id] ?? 0;
+                          return (
+                            <td key={p.id}>
+                              <strong>{total}</strong>
+                              <span
+                                className={`delta-sub ${
+                                  d > 0 ? 'pos' : d < 0 ? 'neg' : ''
+                                }`}
+                              >
+                                {d === 0 ? '0' : formatDelta(d)}
+                              </span>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+        </div>
+      ) : (
+        <div>
+          {/* Top: Compact Current Standings */}
+          <section className="card standings-compact">
+            <div className="section-label">
+              <span>Aktuální stav</span>
+              <span>Cíl {game.config.targetScore}</span>
+            </div>
+            <div className="standings-list">
+              {rankedPlayers.map((player, index) => {
+                const score = totals[player.id] ?? game.config.startScore;
+                const progress = getProgressRatio(score, game.config);
+                const lastDelta = lastRound
+                  ? lastRound.deltas[player.id] ?? 0
+                  : 0;
+
+                return (
+                  <div className="standing-item" key={player.id}>
+                    <div className="standing-row">
+                      <div className="player-identity">
+                        <span
+                          className={`rank-pill rank-pill-sm ${
+                            index === 0 ? 'first' : ''
+                          }`}
+                        >
+                          {index + 1}
+                        </span>
+                        <span
+                          className="player-dot"
+                          style={{ backgroundColor: player.color }}
+                        />
+                        <span className="player-name">{player.name}</span>
+                      </div>
+                      <div className="score-summary">
+                        {lastRound && lastDelta !== 0 && (
+                          <span
+                            className={`score-preview ${
+                              lastDelta > 0 ? 'pos' : 'neg'
+                            }`}
+                          >
+                            {formatDelta(lastDelta)}
+                          </span>
+                        )}
+                        <span className="score-total score-total-sm">
+                          {score}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="progress-track progress-track-thin">
+                      <div
+                        className="progress-fill"
+                        style={{
+                          width: `${Math.round(progress * 100)}%`,
+                          backgroundColor: player.color,
+                        }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Middle: Round Input */}
+          <div className="section-label" style={{ paddingLeft: 4 }}>
+            <span>Body za kolo #{nextRoundNumber}</span>
+          </div>
+
           {game.players.map((player) => {
             const currentScore = totals[player.id] ?? game.config.startScore;
             const delta = deltas[player.id] ?? 0;
             const projected = currentScore + delta;
-            const progress = getProgressRatio(projected, game.config);
 
             return (
               <div className="player-card" key={player.id}>
@@ -216,27 +363,18 @@ export function GameScreen({
                     <span className="player-name">{player.name}</span>
                   </div>
                   <div className="score-summary">
-                    <span className="score-total">{currentScore}</span>
-                    {delta !== 0 && (
+                    {delta !== 0 ? (
                       <span
                         className={`score-preview ${
                           delta > 0 ? 'pos' : 'neg'
                         }`}
                       >
-                        → {projected}
+                        {currentScore} → {projected}
                       </span>
+                    ) : (
+                      <span className="score-preview">{currentScore}</span>
                     )}
                   </div>
-                </div>
-
-                <div className="progress-track">
-                  <div
-                    className="progress-fill"
-                    style={{
-                      width: `${Math.round(progress * 100)}%`,
-                      backgroundColor: player.color,
-                    }}
-                  />
                 </div>
 
                 <div className="delta-row">
@@ -308,106 +446,6 @@ export function GameScreen({
             );
           })}
         </div>
-      ) : (
-        <div>
-          {renderResultBanner()}
-
-          {/* Standings */}
-          <section className="card">
-            <div className="section-label">
-              <span>Aktuální pořadí</span>
-              <span>Cíl: {game.config.targetScore}</span>
-            </div>
-            {rankedPlayers.map((player, index) => {
-              const score = totals[player.id] ?? game.config.startScore;
-              const lastRound =
-                game.rounds.length > 0
-                  ? game.rounds[game.rounds.length - 1]
-                  : null;
-              const lastDelta = lastRound ? lastRound.deltas[player.id] ?? 0 : 0;
-
-              return (
-                <div className="leaderboard-row" key={player.id}>
-                  <div className="player-identity">
-                    <span className={`rank-pill ${index === 0 ? 'first' : ''}`}>
-                      {index + 1}
-                    </span>
-                    <span
-                      className="player-dot"
-                      style={{ backgroundColor: player.color }}
-                    />
-                    <span className="player-name">{player.name}</span>
-                  </div>
-                  <div className="score-summary">
-                    {lastRound && lastDelta !== 0 && (
-                      <span
-                        className={`score-preview ${
-                          lastDelta > 0 ? 'pos' : 'neg'
-                        }`}
-                      >
-                        ({formatDelta(lastDelta)})
-                      </span>
-                    )}
-                    <span className="score-total">{score}</span>
-                  </div>
-                </div>
-              );
-            })}
-          </section>
-
-          {/* Round History */}
-          {game.rounds.length > 0 && (
-            <section className="card">
-              <div className="section-label">
-                <span>Historie kol</span>
-                <button
-                  type="button"
-                  className="btn-ghost"
-                  style={{ padding: '4px 10px', fontSize: 12 }}
-                  onClick={onUndoLastRound}
-                >
-                  <Undo2 size={13} />
-                  Zpět poslední kolo
-                </button>
-              </div>
-              <div className="history-scroll">
-                <table className="history-table">
-                  <thead>
-                    <tr>
-                      <th>Kolo</th>
-                      {game.players.map((p) => (
-                        <th key={p.id}>{p.name}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {[...game.rounds].reverse().map((round) => (
-                      <tr key={round.roundNumber}>
-                        <td>#{round.roundNumber}</td>
-                        {game.players.map((p) => {
-                          const d = round.deltas[p.id] ?? 0;
-                          const total = round.totalsAfter[p.id] ?? 0;
-                          return (
-                            <td key={p.id}>
-                              <strong>{total}</strong>
-                              <span
-                                className={`delta-sub ${
-                                  d > 0 ? 'pos' : d < 0 ? 'neg' : ''
-                                }`}
-                              >
-                                {d === 0 ? '0' : formatDelta(d)}
-                              </span>
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )}
-        </div>
       )}
 
       {/* Bottom Sticky Action */}
@@ -425,32 +463,239 @@ export function GameScreen({
               <button
                 type="button"
                 className="btn-primary"
-                onClick={() => {
-                  onRematch();
-                  setTab('round');
-                }}
+                onClick={onRematch}
               >
                 <RotateCcw size={18} />
                 Odveta
               </button>
             </>
-          ) : tab === 'round' ? (
+          ) : (
             <button type="button" className="btn-primary" onClick={handleSave}>
               <Check size={18} />
-              Uložit kolo #{nextRoundNumber}
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn-primary"
-              onClick={() => setTab('round')}
-            >
-              <PlusCircle size={18} />
-              Další kolo (#{nextRoundNumber})
+              Potvrdit kolo #{nextRoundNumber}
             </button>
           )}
         </div>
       </div>
+
+      {/* Modals / Sheets */}
+      {modal !== null && (
+        <div className="modal-backdrop" onClick={() => setModal(null)}>
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+            {modal === 'menu' && (
+              <>
+                <div className="modal-header">
+                  <h2>Menu hry</h2>
+                  <button
+                    type="button"
+                    className="icon-btn icon-btn-sm"
+                    aria-label="Zavřít"
+                    onClick={() => setModal(null)}
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+                <div className="menu-list">
+                  <button
+                    type="button"
+                    className="menu-item"
+                    onClick={openRenameModal}
+                  >
+                    <Pencil size={18} />
+                    Upravit jména hráčů
+                  </button>
+                  {game.rounds.length > 0 && (
+                    <button
+                      type="button"
+                      className="menu-item"
+                      onClick={() => setModal('history')}
+                    >
+                      <History size={18} />
+                      Historie kol ({game.rounds.length})
+                    </button>
+                  )}
+                  {game.status === 'playing' && (
+                    <button
+                      type="button"
+                      className="menu-item danger"
+                      onClick={() => setModal('confirm_end')}
+                    >
+                      <Flag size={18} />
+                      Ukončit hru a vyhodnotit
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="menu-item"
+                    onClick={() => {
+                      setModal(null);
+                      onNewGame();
+                    }}
+                  >
+                    <Plus size={18} />
+                    Nová hra
+                  </button>
+                </div>
+              </>
+            )}
+
+            {modal === 'rename' && (
+              <>
+                <div className="modal-header">
+                  <h2>Upravit jména</h2>
+                  <button
+                    type="button"
+                    className="icon-btn icon-btn-sm"
+                    aria-label="Zavřít"
+                    onClick={() => setModal(null)}
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+                <div className="player-input-list" style={{ marginBottom: 16 }}>
+                  {game.players.map((p, idx) => (
+                    <div className="player-input-row" key={p.id}>
+                      <span
+                        className="player-dot"
+                        style={{ backgroundColor: p.color }}
+                      />
+                      <input
+                        type="text"
+                        className="text-input"
+                        value={draftNames[p.id] ?? ''}
+                        placeholder={`Hráč ${idx + 1}`}
+                        onChange={(e) =>
+                          setDraftNames((prev) => ({
+                            ...prev,
+                            [p.id]: e.target.value,
+                          }))
+                        }
+                      />
+                    </div>
+                  ))}
+                </div>
+                <div className="modal-actions">
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => setModal(null)}
+                  >
+                    Zrušit
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={handleSaveNames}
+                  >
+                    Uložit jména
+                  </button>
+                </div>
+              </>
+            )}
+
+            {modal === 'history' && (
+              <>
+                <div className="modal-header">
+                  <h2>Historie kol</h2>
+                  <button
+                    type="button"
+                    className="icon-btn icon-btn-sm"
+                    aria-label="Zavřít"
+                    onClick={() => setModal(null)}
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+                <div className="history-scroll" style={{ maxHeight: '45dvh', marginBottom: 14 }}>
+                  <table className="history-table">
+                    <thead>
+                      <tr>
+                        <th>Kolo</th>
+                        {game.players.map((p) => (
+                          <th key={p.id}>{p.name}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {[...game.rounds].reverse().map((round) => (
+                        <tr key={round.roundNumber}>
+                          <td>#{round.roundNumber}</td>
+                          {game.players.map((p) => {
+                            const d = round.deltas[p.id] ?? 0;
+                            const total = round.totalsAfter[p.id] ?? 0;
+                            return (
+                              <td key={p.id}>
+                                <strong>{total}</strong>
+                                <span
+                                  className={`delta-sub ${
+                                    d > 0 ? 'pos' : d < 0 ? 'neg' : ''
+                                  }`}
+                                >
+                                  {d === 0 ? '0' : formatDelta(d)}
+                                </span>
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {game.rounds.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ width: '100%' }}
+                    onClick={() => {
+                      onUndoLastRound();
+                      setModal(null);
+                    }}
+                  >
+                    <Undo2 size={16} />
+                    Vrátit poslední kolo (#{game.rounds.length})
+                  </button>
+                )}
+              </>
+            )}
+
+            {modal === 'confirm_end' && (
+              <>
+                <div className="modal-header">
+                  <h2>Ukončit hru?</h2>
+                  <button
+                    type="button"
+                    className="icon-btn icon-btn-sm"
+                    aria-label="Zavřít"
+                    onClick={() => setModal(null)}
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+                <p className="modal-text">
+                  Opravdu chceš ukončit rozehranou hru a zobrazit celkové
+                  vyhodnocení podle aktuálního skóre?
+                </p>
+                <div className="modal-actions">
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => setModal(null)}
+                  >
+                    Pokračovat
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-danger"
+                    onClick={handleConfirmEnd}
+                  >
+                    Ukončit a vyhodnotit
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

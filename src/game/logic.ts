@@ -169,6 +169,40 @@ export function undoLastRound(game: GameState): GameState {
   };
 }
 
+export function finishGameManually(game: GameState): GameState {
+  const totals = getCurrentTotals(game);
+  const ranked = sortPlayersByRank(game.players, totals, game.config);
+  const bestScore = ranked.length > 0 ? totals[ranked[0].id] : game.config.startScore;
+  const winnerIds = ranked
+    .filter((p) => totals[p.id] === bestScore)
+    .map((p) => p.id);
+
+  return {
+    ...game,
+    status: 'finished',
+    result: {
+      isTie: winnerIds.length > 1,
+      reason: 'manual_end',
+      crossedPlayerIds: [],
+      winnerIds,
+      loserIds: [],
+    },
+  };
+}
+
+export function renamePlayers(
+  game: GameState,
+  namesById: Record<string, string>
+): GameState {
+  return {
+    ...game,
+    players: game.players.map((p, idx) => ({
+      ...p,
+      name: (namesById[p.id] ?? p.name).trim() || `Hráč ${idx + 1}`,
+    })),
+  };
+}
+
 export function formatDelta(value: number): string {
   if (value > 0) return `+${value}`;
   return `${value}`;

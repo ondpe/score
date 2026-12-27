@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react';
 import { GameScreen } from './components/GameScreen';
 import { SetupScreen } from './components/SetupScreen';
-import { addRound, createGame, undoLastRound } from './game/logic';
+import {
+  addRound,
+  createGame,
+  finishGameManually,
+  renamePlayers,
+  undoLastRound,
+} from './game/logic';
 import {
   loadActiveGame,
   loadLastPlayerNames,
@@ -35,6 +41,21 @@ export default function App() {
     setGame((prev) => (prev ? undoLastRound(prev) : prev));
   };
 
+  const handleRenamePlayers = (namesById: Record<string, string>) => {
+    setGame((prev) => {
+      if (!prev) return null;
+      const updated = renamePlayers(prev, namesById);
+      const nextNames = updated.players.map((p) => p.name);
+      setLastPlayerNames(nextNames);
+      saveLastPlayerNames(nextNames);
+      return updated;
+    });
+  };
+
+  const handleFinishGame = () => {
+    setGame((prev) => (prev ? finishGameManually(prev) : prev));
+  };
+
   const handleRematch = () => {
     setGame((prev) => {
       if (!prev) return null;
@@ -46,12 +67,6 @@ export default function App() {
   };
 
   const handleNewGame = () => {
-    if (game && game.rounds.length > 0 && game.status === 'playing') {
-      const confirmed = window.confirm(
-        'Opravdu chceš ukončit rozehranou hru a začít novou?'
-      );
-      if (!confirmed) return;
-    }
     setGame(null);
   };
 
@@ -69,6 +84,8 @@ export default function App() {
       game={game}
       onSaveRound={handleSaveRound}
       onUndoLastRound={handleUndoLastRound}
+      onRenamePlayers={handleRenamePlayers}
+      onFinishGame={handleFinishGame}
       onRematch={handleRematch}
       onNewGame={handleNewGame}
     />
